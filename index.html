@@ -4528,11 +4528,12 @@ async function renderIsEmirleriTablosu() {
   const tarihBas = document.getElementById('filtre-tarih-bas')?.value || '';
   const tarihBit = document.getElementById('filtre-tarih-bit')?.value || '';
 
-  let filtre = 'order=created_at.desc';
+  // Sıralama ve tarih filtresi: sisteme girildiği an (created_at) değil, işin BAŞLANGIÇ zamanına göre
+  let filtre = 'order=baslangic_zaman.desc.nullslast,created_at.desc';
   if (durum) filtre += `&acik_kapali=eq.${durum}`;
   if (tur) filtre += `&${turFiltreSorgu(tur)}`;
-  if (tarihBas) filtre += `&created_at=gte.${tarihBas}T00:00:00`;
-  if (tarihBit) filtre += `&created_at=lte.${tarihBit}T23:59:59`;
+  if (tarihBas) filtre += `&baslangic_zaman=gte.${tarihBas}T00:00:00`;
+  if (tarihBit) filtre += `&baslangic_zaman=lte.${tarihBit}T23:59:59`;
 
   const tumEmir = await sbGet('is_emirleri', filtre);
   const tbody = document.getElementById('panel-is-emirleri-body');
@@ -4571,8 +4572,9 @@ async function renderIsEmirleriTablosu() {
     const durumBadge = ie.acik_kapali === 'Acik'
       ? '<span class="badge badge-green">● Aktif</span>'
       : '<span class="badge badge-purple">✓ Kapatıldı</span>';
-    const tarih = ie.created_at
-      ? new Date(ie.created_at).toLocaleDateString('tr-TR', {day:'2-digit', month:'2-digit', year:'2-digit'}).replace(/\./g,'/')
+    const _tarihKaynak = ie.baslangic_zaman || ie.created_at;
+    const tarih = _tarihKaynak
+      ? new Date(_tarihKaynak).toLocaleDateString('tr-TR', {day:'2-digit', month:'2-digit', year:'2-digit'}).replace(/\./g,'/')
       : '—';
     return `<tr>
       <td style="white-space:nowrap;font-size:12px">${tarih}</td>
