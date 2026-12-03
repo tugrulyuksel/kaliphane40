@@ -4973,6 +4973,7 @@ async function yoneticiIsEmriGuncelle() {
   if (bitisZaman) guncelleme.bitis_zaman = bitisZaman;
 
   await sbPatch('is_emirleri', seciiliIsEmriId, guncelleme);
+  if (bitisZaman) await planliTarihiSenkronla(seciiliIsEmriId, bitisZaman);
   await ieChecklistKaydet();
 
   // Eklenen ekip üyelerini kaydet
@@ -6060,7 +6061,7 @@ function planliTabloFiltrele() {
       const tamTarih = b.tamamlanma_tarihi
         ? new Date(b.tamamlanma_tarihi).toLocaleDateString('tr-TR').replace(/\./g,'/')
         : '';
-      durumBadge = '<span class="badge badge-green">✓ Tamamlandı' + (tamTarih ? ' · ' + tamTarih : '') + '</span>';
+      durumBadge = '<span class="badge badge-green">✓ Tamamlandı</span>';
     } else if (fark < 0) {
       durumBadge = '<span class="badge badge-red">⚠ ' + Math.abs(fark) + ' gün geçti</span>';
     } else if (fark <= 7) {
@@ -6157,7 +6158,6 @@ function planliDetayModal(bakimId) {
       '<div style="padding:.875rem;background:var(--bg);border:1px solid var(--border);border-radius:10px">' +
         '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Tarihler</div>' +
         '<div style="font-size:13px">Planlanan: <strong>' + planlanan + '</strong></div>' +
-        '<div style="font-size:13px;margin-top:4px">Tamamlanan: <strong style="color:' + (b.tamamlandi ? 'var(--green)' : 'var(--muted)') + '">' + tamamlanma + '</strong></div>' +
       '</div>' +
     '</div>' +
 
@@ -6220,6 +6220,28 @@ async function planliKaydet() {
   } else {
     alert('Eklenemedi.');
   }
+}
+
+async function planliTamamTarihDegistir(id, inp) {
+  const v = inp.value;
+  if (!v) return;
+  try {
+    await sbPatchFiltre('planli_bakimlar', 'id=eq.' + id, { tamamlanma_tarihi: v });
+    inp.style.borderColor = 'var(--green)';
+    setTimeout(() => { inp.style.borderColor = ''; }, 1200);
+  } catch (e) {
+    inp.style.borderColor = 'var(--red)';
+    alert('Tarih kaydedilemedi: ' + (e.message || e));
+  }
+}
+
+// İş emrinin bitiş zamanı değişince ona bağlı planlı bakımın tamamlanma tarihini de eşitle
+async function planliTarihiSenkronla(isEmriId, bitisIso) {
+  if (!isEmriId || !bitisIso) return;
+  try {
+    const gun = new Date(bitisIso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' });
+    await sbPatchFiltre('planli_bakimlar', 'is_emri_id=eq.' + isEmriId, { tamamlanma_tarihi: gun });
+  } catch (e) { console.warn('Planlı bakım tarihi eşitlenemedi:', e); }
 }
 
 async function planliTamamla(id) {
@@ -8594,6 +8616,7 @@ async function ustaIeGuncelle() {
   }
 
   await sbPatch('is_emirleri', ustaDuzenleId, guncelleme);
+  if (bitisZaman) await planliTarihiSenkronla(ustaDuzenleId, bitisZaman);
 
   // Geri dön ve listeyi yenile
   gosterEkran('screen-usta-gecmis');
@@ -8844,7 +8867,6 @@ async function kalipKimlikAc(kalipId) {
     } else {
       bakimEl.innerHTML = tamamlananlar.slice(0, 20).map(b => {
         const tarih = b.planlanan_tarih ? new Date(b.planlanan_tarih).toLocaleDateString('tr-TR') : '—';
-        const tamamTarih = b.tamamlanma_tarihi ? new Date(b.tamamlanma_tarihi).toLocaleDateString('tr-TR') : '—';
         return `<div style="padding:.625rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px">
           <div style="flex:1">
             <div style="font-size:13px;font-weight:600">${b.aciklama || 'Periyodik Bakım'}</div>
@@ -8852,8 +8874,7 @@ async function kalipKimlikAc(kalipId) {
           </div>
           <div style="text-align:right">
             <div style="font-size:11px;color:var(--green);font-weight:600">✓ Tamamlandı</div>
-            <div style="font-size:11px;color:var(--muted)">${tamamTarih}</div>
-          </div>
+</div>
         </div>`;
       }).join('');
     }
