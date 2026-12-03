@@ -1978,6 +1978,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-
         </div>
         <div style="padding:.5rem 1rem 0;font-size:12px;color:var(--muted)">MTBF = baskı adedi ÷ arıza sayısı (kalıbın çalışma saati kaydı olmadığı için baskı bazlı). MTTR = arıza başına ortalama onarım süresi. Yüksek MTBF = iyi. "Hesapla" ile birlikte güncellenir.</div>
         <div class="stat-grid" id="mtbf-ozet" style="padding:1rem 1rem 0"></div>
+        <div id="mtbf-dislanan" style="padding:.5rem 1rem 0;font-size:11px;color:var(--amber)"></div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;padding:1rem">
           <div><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">MTBF EN DÜŞÜK 10 KALIP (baskı)</div><div style="height:280px"><canvas id="mtbf-bar-mtbf"></canvas></div></div>
           <div><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">MTTR EN YÜKSEK 10 KALIP (dk)</div><div style="height:280px"><canvas id="mtbf-bar-mttr"></canvas></div></div>
@@ -3366,7 +3367,8 @@ async function renderYoneticiVeriler() {
     buAyBas.setDate(1); buAyBas.setHours(0,0,0,0);
     const buAyKapali = tumEmir ? tumEmir.filter(e =>
       e.acik_kapali === 'Kapali' && e.tur === 'C' &&
-      e.toplam_sure_dak != null && new Date(e.created_at) >= buAyBas
+      e.toplam_sure_dak != null && new Date(e.created_at) >= buAyBas &&
+      mttrDahilMi(e)
     ) : [];
     const hedefMttr = 2.0;
     const mttrEl = document.getElementById('dash-mttr-val');
@@ -5244,7 +5246,7 @@ async function raporHesapla() {
   const planliKapali = planlilar.filter(e => e.acik_kapali === 'Kapali');
 
   // MTTR
-  const arizaKapali = arizalar.filter(e => sureHesapla(e) > 0);
+  const arizaKapali = arizalar.filter(e => sureHesapla(e) > 0 && mttrDahilMi(e));
   const mttr = arizaKapali.length
     ? arizaKapali.reduce((s,e) => s + sureHesapla(e), 0) / arizaKapali.length / 60 : 0;
 
@@ -7053,6 +7055,7 @@ function renderTanimListe(listeId, items, tablo) {
       <input id="tanim-input-${item.id}" value="${item.ad.replace(/"/g,'&quot;')}"
         style="display:none;flex:1;padding:4px 8px;background:var(--bg);border:1px solid var(--accent);border-radius:6px;color:var(--text);font-size:13px;font-family:inherit"
         onkeydown="if(event.key==='Enter') Promise.resolve(sbTanimGuncelle('${tablo}','${item.id}','${listeId}')).catch(e=>console.error(e)); if(event.key==='Escape') tanimDuzenlemeIptal('${item.id}')">
+      ${(tablo === 'is_tipleri' || tablo === 'problem_tipleri') ? `<label title="Kapalıysa bu kayıtlar MTTR ve MTBF hesabına girmez" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap;cursor:pointer;margin-left:auto;margin-right:10px"><input type="checkbox" ${item.mttr_dahil === false ? '' : 'checked'} onchange="Promise.resolve(islemMttrDegistir('${tablo}', '${item.id}', this)).catch(e=>console.error(e))" style="cursor:pointer"> MTTR/MTBF'ye dahil</label>` : ''}
       <div class="tanim-actions">
         <div id="tanim-duzenle-btn-${item.id}" class="btn-tanim-duzenle" onclick="tanimDuzenle('${item.id}')">Düzenle</div>
         <div id="tanim-kaydet-btn-${item.id}" class="btn-tanim-kaydet" style="display:none" onclick="Promise.resolve(sbTanimGuncelle('${tablo}','${item.id}','${listeId}')).catch(e=>console.error(e))">Kaydet</div>
@@ -7060,6 +7063,32 @@ function renderTanimListe(listeId, items, tablo) {
         <div class="btn-tanim-sil" onclick="sbTanimSil('${tablo}','${item.id}','${listeId}')">Sil</div>
       </div>
     </div>`).join('');
+}
+
+// MTTR / MTBF hesabına dahil mi? Tanımlar'daki "MTTR/MTBF'ye dahil" anahtarı: iş emrinin problemi VEYA yapılan işlemi
+// dışlanmış olarak işaretliyse kayıt hesaba girmez. Tanımsız ya da boş değerler dahil sayılır.
+function _mttrListeDahil(liste, ad) {
+  if (!ad) return true;
+  const n = polNorm(ad);
+  const t = (liste || []).find(x => polNorm(x.ad) === n);
+  return !t || t.mttr_dahil !== false;
+}
+function mttrDahilMi(e) {
+  return _mttrListeDahil(typeof tumProblemler !== 'undefined' ? tumProblemler : [], e && e.problem) &&
+         _mttrListeDahil(typeof tumIsTipleri !== 'undefined' ? tumIsTipleri : [], e && e.yapilan_islem);
+}
+
+async function islemMttrDegistir(tablo, id, cb) {
+  const yeni = cb.checked;
+  try {
+    await sbPatchFiltre(tablo, 'id=eq.' + id, { mttr_dahil: yeni });
+    const liste = tablo === 'problem_tipleri' ? tumProblemler : tumIsTipleri;
+    const t = (liste || []).find(x => String(x.id) === String(id));
+    if (t) t.mttr_dahil = yeni;
+  } catch (e) {
+    cb.checked = !yeni;
+    alert('Kaydedilemedi: ' + (e.message || e) + '\n\nSupabase SQL Editor\'de şunu çalıştırdın mı?\nalter table ' + tablo + ' add column if not exists mttr_dahil boolean default true;');
+  }
 }
 
 function tanimDuzenle(id) {
@@ -9524,7 +9553,7 @@ function kalipTablosuAra() {
 })();
 
 // ===== MTBF / MTTR analizi (Raporlar) =====
-const _mtbf = { ariza: null, uretim: null, bakim: null, satirlar: [], ozet: null };
+const _mtbf = { ariza: null, uretim: null, bakim: null, satirlar: [], ozet: null, disarida: 0 };
 const _mtbfGrafik = {};
 
 function mtbfGun(iso) { return iso ? new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }) : ''; }
@@ -9537,7 +9566,9 @@ async function mtbfVeriYukle() {
     sbGetHepsi('gunluk_uretim', 'select=kalip_id,adet,tarih,urun_adi&order=id'),
     sbGetHepsi('planli_bakimlar', 'tamamlandi=eq.true&select=kalip_id,tamamlanma_tarihi&order=id').catch(() => [])
   ]);
-  _mtbf.ariza = ariza.map(e => ({ kid: String(e.kalip_id), gun: mtbfGun(e.baslangic_zaman || e.created_at), kapali: e.acik_kapali === 'Kapali', sure: sureHesapla(e), ad: (e.problem || e.yapilan_islem || '—') }));
+  const dahilAriza = ariza.filter(e => mttrDahilMi(e));
+  _mtbf.disarida = ariza.length - dahilAriza.length;
+  _mtbf.ariza = dahilAriza.map(e => ({ kid: String(e.kalip_id), gun: mtbfGun(e.baslangic_zaman || e.created_at), kapali: e.acik_kapali === 'Kapali', sure: sureHesapla(e), ad: (e.problem || e.yapilan_islem || '—') }));
   // "Devir (eski kayıt)" eski toplamı tek güne yığdığı için hesaba katılmaz
   _mtbf.uretim = uretim.filter(x => x.kalip_id && x.urun_adi !== 'Devir (eski kayıt)').map(x => ({ kid: String(x.kalip_id), gun: String(x.tarih).slice(0, 10), adet: parseInt(x.adet) || 0 }));
   _mtbf.bakim = (bakim || []).filter(x => x.kalip_id && x.tamamlanma_tarihi).map(x => ({ kid: String(x.kalip_id), gun: String(x.tamamlanma_tarihi).slice(0, 10) }));
@@ -9641,6 +9672,8 @@ function mtbfTabloCiz() {
     '<div class="stat-card"><div class="s-lbl">Genel MTTR</div><div class="s-val" style="color:var(--amber)">' + (o.genelMttr ? sureFmt(Math.round(o.genelMttr)) : '—') + '</div><div class="s-sub">arıza başına ortalama onarım</div></div>' +
     '<div class="stat-card"><div class="s-lbl">Hesaplanan Kalıp</div><div class="s-val">' + o.hesaplanan + '</div><div class="s-sub">' + o.yetersiz + ' kalıpta yetersiz veri</div></div>' +
     '<div class="stat-card"><div class="s-lbl">Risk Uyarısı</div><div class="s-val" style="color:' + (o.yuksek ? 'var(--red)' : 'var(--green)') + '">' + o.yuksek + '</div><div class="s-sub">yüksek risk · ' + o.yakin + ' yaklaşıyor</div></div>';
+  const dis = document.getElementById('mtbf-dislanan');
+  if (dis) dis.textContent = _mtbf.disarida ? _mtbf.disarida + ' arıza kaydı, Tanımlar bölümünde "MTTR/MTBF dahil" kutusu kapatılan problem ya da işlemler nedeniyle hesap dışı bırakıldı.' : '';
   const satirlar = mtbfSirali();
   if (!satirlar.length) {
     tb.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:1.5rem">Bu kapsamda MTBF hesaplanabilen kalıp yok (en az ' + o.minAriza + ' arıza ve baskı kaydı gerekir)</td></tr>';
@@ -9811,6 +9844,7 @@ function mtbfPdfYazdir() {
       '<li><b>Yeterli veri koşulu:</b> kapsamda en az ' + o.minAriza + ' arıza ve baskı kaydı olan kalıplar hesaplanır; diğerleri "yetersiz veri" olarak ayrılır.</li>' +
       '<li><b>Risk:</b> son arızadan beri yapılan baskı, kalıbın tüm zamanlardaki MTBF değerinin %80\'ine ulaştıysa "Yaklaşıyor", %100\'ünü geçtiyse "Yüksek risk".</li>' +
       '<li><b>Önerilen bakım aralığı:</b> tüm zamanlar MTBF değerinin %80\'i (1000 baskıya aşağı yuvarlanmış). Planlı bakım aralığı bu değerle karşılaştırılarak gözden geçirilir.</li>' +
+      '<li>Tanımlarda (Problem / Arıza ve Yapılan İşlem listeleri) "MTTR/MTBF dahil" kutusu kapatılan kayıtlar (ör. deneme, model değişimi) hesaba katılmaz' + (_mtbf.disarida ? ' (' + _mtbf.disarida + ' kayıt)' : '') + '.</li>' +
       '<li>Veri kaynağı: iş emirleri ve günlük üretim kayıtları. Günlük üretimde baskı girişi olmayan kalıplar için MTBF hesaplanamaz.</li></ul>' +
     '<div style="display:flex;gap:40px;margin-top:28px;font-size:11px"><div style="flex:1;border-top:1px solid #000;padding-top:4px">Hazırlayan</div><div style="flex:1;border-top:1px solid #000;padding-top:4px">Onay</div></div></div>';
   document.body.classList.add('mtbf-baski');
