@@ -353,6 +353,14 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-
   body.pol-baski #pol-rapor-baski, body.pol-baski #pol-rapor-baski * { visibility: visible !important; }
   body.pol-baski #pol-rapor-baski { display: block !important; position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; page: pol; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+/* ── MTBF RAPORU (yazdırma) ── */
+#mtbf-rapor-baski { display: none; }
+@page mtbf { size: A4 landscape; margin: 10mm; }
+@media print {
+  body.mtbf-baski * { visibility: hidden !important; }
+  body.mtbf-baski #mtbf-rapor-baski, body.mtbf-baski #mtbf-rapor-baski * { visibility: visible !important; }
+  body.mtbf-baski #mtbf-rapor-baski { display: block !important; position: absolute; left: 0; top: 0; width: 100%; background: #fff; color: #000; page: mtbf; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 /* ── YAZDIRMA (PDF) ── */
 @media print {
   body * { visibility: hidden; }
@@ -1053,7 +1061,12 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-
       <div class="panel-card">
         <div class="pc-header">
           <h3>Kalıp Listesi</h3>
-          <div style="padding:7px 14px;background:var(--accent);border:none;border-radius:7px;color:#fff;font-size:12px;font-weight:600;cursor:pointer" onclick="yeniKalipForm()">+ Yeni Kalıp</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span id="kalip-ara-say" style="font-size:12px;color:var(--muted)"></span>
+            <input type="text" id="kalip-ara" placeholder="🔍 Kalıp kodu, adı veya tipi ara..." oninput="kalipTablosuAra()"
+              style="padding:7px 12px;background:var(--bg);border:1px solid var(--border2);border-radius:7px;color:var(--text);font-size:13px;font-family:inherit;width:260px;max-width:100%">
+            <div style="padding:7px 14px;background:var(--accent);border:none;border-radius:7px;color:#fff;font-size:12px;font-weight:600;cursor:pointer" onclick="yeniKalipForm()">+ Yeni Kalıp</div>
+          </div>
         </div>
         <div style="overflow-x:auto">
           <table class="data-table">
@@ -1940,6 +1953,50 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);font-
               <tr><td colspan="6" style="text-align:center;color:var(--muted);padding:2rem">Filtre uygulayın</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- ── RAPOR 4C: MTBF / MTTR ANALİZİ ── -->
+      <div class="panel-card" id="mtbf-kart" style="margin-bottom:1rem">
+        <div class="pc-header">
+          <h3>🛠 Kalıp Güvenilirliği — MTBF / MTTR</h3>
+          <div class="no-print" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="mtbf-durum" style="font-size:12px;color:var(--muted)"></span>
+            <select id="mtbf-kapsam" style="padding:4px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:12px;font-family:inherit" onchange="mtbfRaporuCiz()">
+              <option value="donem" selected>Seçili dönem</option>
+              <option value="tum">Tüm zamanlar</option>
+            </select>
+            <label style="font-size:12px;color:var(--muted)">Min. arıza <input type="number" id="mtbf-min" value="3" min="1" style="width:52px;padding:4px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:12px;font-family:inherit" onchange="mtbfRaporuCiz()"></label>
+            <select id="mtbf-sirala" style="padding:4px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:12px;font-family:inherit" onchange="mtbfTabloCiz()">
+              <option value="mtbf" selected>MTBF (düşükten)</option>
+              <option value="mttr">MTTR (yüksekten)</option>
+              <option value="ariza">Arıza adedi</option>
+              <option value="risk">Risk</option>
+            </select>
+            <div style="padding:5px 12px;background:var(--card);border:1px solid var(--border2);border-radius:6px;color:var(--muted);font-size:12px;cursor:pointer" onclick="mtbfPdfYazdir()">🖨️ Denetim PDF</div>
+          </div>
+        </div>
+        <div style="padding:.5rem 1rem 0;font-size:12px;color:var(--muted)">MTBF = baskı adedi ÷ arıza sayısı (kalıbın çalışma saati kaydı olmadığı için baskı bazlı). MTTR = arıza başına ortalama onarım süresi. Yüksek MTBF = iyi. "Hesapla" ile birlikte güncellenir.</div>
+        <div class="stat-grid" id="mtbf-ozet" style="padding:1rem 1rem 0"></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem;padding:1rem">
+          <div><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">MTBF EN DÜŞÜK 10 KALIP (baskı)</div><div style="height:280px"><canvas id="mtbf-bar-mtbf"></canvas></div></div>
+          <div><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">MTTR EN YÜKSEK 10 KALIP (dk)</div><div style="height:280px"><canvas id="mtbf-bar-mttr"></canvas></div></div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="data-table">
+            <thead><tr><th>#</th><th>Kalıp</th><th>Baskı</th><th>Arıza</th><th>MTBF (baskı)</th><th>MTTR</th><th>Toplam Duruş</th><th>En Sık Arıza</th><th>Son Arıza</th><th>Son Arızadan Beri Baskı</th><th>Risk</th><th>Önerilen Bakım Aralığı (baskı)</th></tr></thead>
+            <tbody id="mtbf-tbody"><tr><td colspan="12" style="text-align:center;color:var(--muted);padding:2rem">Filtre uygulayıp Hesapla'ya bas</td></tr></tbody>
+          </table>
+        </div>
+        <div style="padding:.5rem 1rem;font-size:11px;color:var(--muted)">Risk: son arızadan beri yapılan baskı, kalıbın tüm zamanlardaki MTBF'sinin %80'ine ulaştıysa "Yaklaşıyor", %100'ünü geçtiyse "Yüksek risk". Önerilen bakım aralığı = tüm zamanlar MTBF'sinin %80'i.</div>
+        <div id="mtbf-yetersiz" style="padding:0 1rem .75rem"></div>
+        <div style="padding:0 1rem 1rem">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <div style="font-size:12px;font-weight:700;color:var(--muted)">TREND</div>
+            <select id="mtbf-trend-sec" class="no-print" style="padding:4px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:12px;font-family:inherit;max-width:320px" onchange="mtbfTrendCiz()"><option value="">Tüm kalıplar (aylık)</option></select>
+          </div>
+          <div style="height:280px"><canvas id="mtbf-trend"></canvas></div>
+          <div id="mtbf-trend-not" style="margin-top:6px;font-size:11px;color:var(--muted)"></div>
         </div>
       </div>
 
@@ -9438,6 +9495,339 @@ async function planliOsDoldur(b) {
     '<div style="color:var(--muted)">Bitiş</div><div>' + f(emir.bitis_zaman) + '</div></div>' +
     '<div onclick="planliOperatorSureModal(\'' + b.id + '\')" style="' + btnStil + ';margin-top:10px">✏️ Operatör & Süre Düzenle</div>';
 }
+
+
+// ===== Kalıp listesinde arama (kod / ad / tip) =====
+function kalipTablosuAra() {
+  const tbody = document.getElementById('kalip-tablo-body');
+  if (!tbody) return;
+  const q = erpNorm((document.getElementById('kalip-ara') || {}).value || '');
+  const terimler = q ? q.split(' ') : [];
+  const satirlar = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.children.length > 2);
+  let goster = 0;
+  satirlar.forEach(tr => {
+    const metin = erpNorm(Array.from(tr.children).slice(0, 3).map(td => td.textContent).join(' '));
+    const uygun = terimler.every(t => metin.indexOf(t) >= 0);
+    tr.style.display = uygun ? '' : 'none';
+    if (uygun) goster++;
+  });
+  const say = document.getElementById('kalip-ara-say');
+  if (say) say.textContent = terimler.length ? (goster + ' / ' + satirlar.length + ' kalıp') : (satirlar.length ? satirlar.length + ' kalıp' : '');
+}
+(function () {
+  const baglan = () => {
+    const tb = document.getElementById('kalip-tablo-body');
+    if (!tb) return;
+    new MutationObserver(() => kalipTablosuAra()).observe(tb, { childList: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', baglan); else baglan();
+})();
+
+// ===== MTBF / MTTR analizi (Raporlar) =====
+const _mtbf = { ariza: null, uretim: null, bakim: null, satirlar: [], ozet: null };
+const _mtbfGrafik = {};
+
+function mtbfGun(iso) { return iso ? new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Istanbul' }) : ''; }
+function mtbfSayi(n, d) { return (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('tr-TR', { maximumFractionDigits: d == null ? 0 : d }); }
+function mtbfTarihFmt(g) { return g ? g.split('-').reverse().join('.') : '—'; }
+
+async function mtbfVeriYukle() {
+  const [ariza, uretim, bakim] = await Promise.all([
+    sbGetHepsi('is_emirleri', 'tur=eq.C&kalip_id=not.is.null&order=id'),
+    sbGetHepsi('gunluk_uretim', 'select=kalip_id,adet,tarih,urun_adi&order=id'),
+    sbGetHepsi('planli_bakimlar', 'tamamlandi=eq.true&select=kalip_id,tamamlanma_tarihi&order=id').catch(() => [])
+  ]);
+  _mtbf.ariza = ariza.map(e => ({ kid: String(e.kalip_id), gun: mtbfGun(e.baslangic_zaman || e.created_at), kapali: e.acik_kapali === 'Kapali', sure: sureHesapla(e), ad: (e.problem || e.yapilan_islem || '—') }));
+  // "Devir (eski kayıt)" eski toplamı tek güne yığdığı için hesaba katılmaz
+  _mtbf.uretim = uretim.filter(x => x.kalip_id && x.urun_adi !== 'Devir (eski kayıt)').map(x => ({ kid: String(x.kalip_id), gun: String(x.tarih).slice(0, 10), adet: parseInt(x.adet) || 0 }));
+  _mtbf.bakim = (bakim || []).filter(x => x.kalip_id && x.tamamlanma_tarihi).map(x => ({ kid: String(x.kalip_id), gun: String(x.tamamlanma_tarihi).slice(0, 10) }));
+}
+
+function mtbfHesapla(kapsam, minAriza) {
+  const bas = document.getElementById('rapor-bas').value, bit = document.getElementById('rapor-bit').value;
+  const icinde = g => kapsam === 'tum' || (g >= bas && g <= bit);
+  const kal = {};
+  const k = kid => kal[kid] || (kal[kid] = { kid, baski: 0, baskiTum: 0, ariza: 0, arizaTum: 0, sure: 0, sureAdet: 0, turler: {}, sonAriza: '', sonraki: 0 });
+  _mtbf.uretim.forEach(u => { const o = k(u.kid); o.baskiTum += u.adet; if (icinde(u.gun)) o.baski += u.adet; });
+  _mtbf.ariza.forEach(a => {
+    const o = k(a.kid);
+    o.arizaTum++;
+    if (!o.sonAriza || a.gun > o.sonAriza) o.sonAriza = a.gun;
+    if (icinde(a.gun)) {
+      o.ariza++;
+      o.turler[a.ad] = (o.turler[a.ad] || 0) + 1;
+      if (a.kapali && a.sure > 0) { o.sure += a.sure; o.sureAdet++; }
+    }
+  });
+  _mtbf.uretim.forEach(u => { const o = kal[u.kid]; if (o && o.sonAriza && u.gun > o.sonAriza) o.sonraki += u.adet; });
+
+  const satirlar = [];
+  Object.values(kal).forEach(o => {
+    if (o.ariza === 0) return;                       // arızası olmayan kalıp MTBF tablosuna girmez
+    const kalip = tumKaliplar.find(x => String(x.id) === o.kid);
+    const yeterli = o.ariza >= minAriza && o.baski > 0;
+    const mtbf = yeterli ? o.baski / o.ariza : null;
+    const mtbfTum = (o.arizaTum >= minAriza && o.baskiTum > 0) ? o.baskiTum / o.arizaTum : null;
+    let risk = null;
+    if (mtbfTum) { const r = o.sonraki / mtbfTum; risk = r >= 1 ? 'yuksek' : r >= 0.8 ? 'yakin' : 'normal'; }
+    const oneri = mtbfTum ? Math.max(1000, Math.floor(mtbfTum * 0.8 / 1000) * 1000) : null;
+    const turler = Object.entries(o.turler).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => t + ' ×' + n).join(', ');
+    satirlar.push({
+      ...o, kalip, yeterli, mtbf, mtbfTum, risk, oneri, turler,
+      mttr: o.sureAdet ? o.sure / o.sureAdet : null,
+      neden: !yeterli ? (o.baski <= 0 ? 'Bu kapsamda baskı kaydı yok' : 'Arıza sayısı ' + minAriza + '\'dan az') : ''
+    });
+  });
+  const ok = satirlar.filter(x => x.yeterli);
+  const topBaski = ok.reduce((t, x) => t + x.baski, 0), topAriza = ok.reduce((t, x) => t + x.ariza, 0);
+  const topSure = satirlar.reduce((t, x) => t + x.sure, 0), topSureAdet = satirlar.reduce((t, x) => t + x.sureAdet, 0);
+  _mtbf.satirlar = satirlar;
+  _mtbf.ozet = {
+    hesaplanan: ok.length, yetersiz: satirlar.length - ok.length,
+    genelMtbf: topAriza ? topBaski / topAriza : null,
+    genelMttr: topSureAdet ? topSure / topSureAdet : null,
+    yuksek: ok.filter(x => x.risk === 'yuksek').length, yakin: ok.filter(x => x.risk === 'yakin').length,
+    kapsam, minAriza, bas, bit
+  };
+}
+
+async function mtbfRaporuCiz(yenidenYukle) {
+  const el = document.getElementById('mtbf-kart');
+  if (!el) return;
+  const durum = document.getElementById('mtbf-durum');
+  if (durum) durum.textContent = 'Hesaplanıyor...';
+  try {
+    if (yenidenYukle || !_mtbf.ariza) await mtbfVeriYukle();
+    const kapsam = document.getElementById('mtbf-kapsam').value;
+    const minAriza = Math.max(1, parseInt(document.getElementById('mtbf-min').value) || 3);
+    mtbfHesapla(kapsam, minAriza);
+    mtbfTabloCiz();
+    mtbfGrafikleriCiz();
+    mtbfTrendSecenekleri();
+    mtbfTrendCiz();
+    if (durum) durum.textContent = '';
+  } catch (e) {
+    console.error('MTBF raporu:', e);
+    if (durum) durum.innerHTML = '<span style="color:var(--red)">Veri okunamadı: ' + htmlKac(String(e.message || e).slice(0, 120)) + '</span>';
+  }
+}
+
+function mtbfSirali() {
+  const sirala = (document.getElementById('mtbf-sirala') || {}).value || 'mtbf';
+  const riskSira = { yuksek: 0, yakin: 1, normal: 2 };
+  const ok = _mtbf.satirlar.filter(x => x.yeterli);
+  ok.sort((a, b) => {
+    if (sirala === 'mttr') return (b.mttr || 0) - (a.mttr || 0);
+    if (sirala === 'ariza') return b.ariza - a.ariza;
+    if (sirala === 'risk') return (riskSira[a.risk] ?? 3) - (riskSira[b.risk] ?? 3) || a.mtbf - b.mtbf;
+    return a.mtbf - b.mtbf;
+  });
+  return ok;
+}
+
+function mtbfRiskHtml(r) {
+  if (r === 'yuksek') return '<span class="badge badge-red">Yüksek risk</span>';
+  if (r === 'yakin') return '<span class="badge badge-orange">Yaklaşıyor</span>';
+  if (r === 'normal') return '<span class="badge badge-green">Normal</span>';
+  return '<span style="color:var(--muted)">—</span>';
+}
+
+function mtbfTabloCiz() {
+  const o = _mtbf.ozet, tb = document.getElementById('mtbf-tbody');
+  const ozetEl = document.getElementById('mtbf-ozet');
+  const kapsamAd = o.kapsam === 'tum' ? 'tüm zamanlar' : mtbfTarihFmt(o.bas) + ' – ' + mtbfTarihFmt(o.bit);
+  ozetEl.innerHTML =
+    '<div class="stat-card"><div class="s-lbl">Genel MTBF</div><div class="s-val" style="color:var(--accent)">' + mtbfSayi(o.genelMtbf) + '</div><div class="s-sub">baskı / arıza · ' + kapsamAd + '</div></div>' +
+    '<div class="stat-card"><div class="s-lbl">Genel MTTR</div><div class="s-val" style="color:var(--amber)">' + (o.genelMttr ? sureFmt(Math.round(o.genelMttr)) : '—') + '</div><div class="s-sub">arıza başına ortalama onarım</div></div>' +
+    '<div class="stat-card"><div class="s-lbl">Hesaplanan Kalıp</div><div class="s-val">' + o.hesaplanan + '</div><div class="s-sub">' + o.yetersiz + ' kalıpta yetersiz veri</div></div>' +
+    '<div class="stat-card"><div class="s-lbl">Risk Uyarısı</div><div class="s-val" style="color:' + (o.yuksek ? 'var(--red)' : 'var(--green)') + '">' + o.yuksek + '</div><div class="s-sub">yüksek risk · ' + o.yakin + ' yaklaşıyor</div></div>';
+  const satirlar = mtbfSirali();
+  if (!satirlar.length) {
+    tb.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:1.5rem">Bu kapsamda MTBF hesaplanabilen kalıp yok (en az ' + o.minAriza + ' arıza ve baskı kaydı gerekir)</td></tr>';
+  } else {
+    const maks = Math.max(...satirlar.map(x => x.mtbf)) || 1;
+    tb.innerHTML = satirlar.map((x, i) => {
+      const oran = x.mtbf / maks;
+      const renk = oran < .33 ? 'var(--red)' : oran < .66 ? 'var(--amber)' : 'var(--green)';
+      const omur = x.kalip && x.kalip.toplam_omur_baski;
+      const oneriHtml = x.oneri
+        ? '<b>' + mtbfSayi(x.oneri) + '</b>' + (omur && x.oneri < omur ? '<div style="font-size:11px;color:var(--amber)">mevcut ömür ' + mtbfSayi(omur) + '</div>' : '')
+        : '<span style="color:var(--muted)">—</span>';
+      return '<tr>' +
+        '<td style="color:var(--muted);font-size:12px">' + (i + 1) + '</td>' +
+        '<td><div style="font-weight:600;font-size:13px">' + (x.kalip ? htmlKac(x.kalip.kalip_kodu) : x.kid) + '</div><div style="font-size:11px;color:var(--muted)">' + (x.kalip ? htmlKac((x.kalip.kalip_adi || '').slice(0, 30)) : '') + '</div></td>' +
+        '<td style="font-size:13px">' + mtbfSayi(x.baski) + '</td>' +
+        '<td style="font-size:13px">' + x.ariza + '</td>' +
+        '<td style="font-weight:700;color:' + renk + '">' + mtbfSayi(x.mtbf) + '</td>' +
+        '<td style="font-size:13px">' + (x.mttr ? sureFmt(Math.round(x.mttr)) : '—') + '</td>' +
+        '<td style="font-size:13px">' + sureFmt(Math.round(x.sure)) + '</td>' +
+        '<td style="font-size:12px;max-width:200px">' + htmlKac(x.turler) + '</td>' +
+        '<td style="font-size:12px">' + mtbfTarihFmt(x.sonAriza) + '</td>' +
+        '<td style="font-size:13px">' + (x.mtbfTum ? mtbfSayi(x.sonraki) : '—') + '</td>' +
+        '<td>' + mtbfRiskHtml(x.risk) + '</td>' +
+        '<td style="font-size:13px">' + oneriHtml + '</td></tr>';
+    }).join('');
+  }
+  const yet = _mtbf.satirlar.filter(x => !x.yeterli).sort((a, b) => b.ariza - a.ariza);
+  const yetEl = document.getElementById('mtbf-yetersiz');
+  yetEl.innerHTML = yet.length
+    ? '<details><summary style="cursor:pointer;font-size:12px;color:var(--amber);font-weight:600">⚠ Yetersiz veri nedeniyle hesaplanmayan ' + yet.length + ' kalıp</summary>' +
+      '<div style="overflow-x:auto;margin-top:6px"><table class="data-table"><thead><tr><th>Kalıp</th><th>Arıza</th><th>Baskı</th><th>Neden</th></tr></thead><tbody>' +
+      yet.map(x => '<tr><td style="font-size:13px">' + (x.kalip ? htmlKac(x.kalip.kalip_kodu + ' · ' + (x.kalip.kalip_adi || '').slice(0, 28)) : x.kid) + '</td><td>' + x.ariza + '</td><td>' + mtbfSayi(x.baski) + '</td><td style="font-size:12px;color:var(--muted)">' + htmlKac(x.neden) + '</td></tr>').join('') +
+      '</tbody></table></div></details>'
+    : '';
+}
+
+function mtbfGrafikYok(id) { if (_mtbfGrafik[id]) { try { _mtbfGrafik[id].destroy(); } catch (e) {} delete _mtbfGrafik[id]; } }
+
+function mtbfYatayBar(id, etiketler, degerler, renk, birim) {
+  mtbfGrafikYok(id);
+  const cv = document.getElementById(id); if (!cv) return;
+  _mtbfGrafik[id] = new Chart(cv.getContext('2d'), {
+    type: 'bar',
+    data: { labels: etiketler, datasets: [{ data: degerler, backgroundColor: renk, borderRadius: 4 }] },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + mtbfSayi(c.raw) + ' ' + birim } } },
+      scales: { x: { ticks: { color: '#8b92a8' }, grid: { color: 'rgba(255,255,255,0.05)' }, beginAtZero: true },
+                y: { ticks: { color: '#8b92a8', font: { size: 11 } }, grid: { display: false } } }
+    }
+  });
+}
+
+function mtbfGrafikleriCiz() {
+  const ok = _mtbf.satirlar.filter(x => x.yeterli);
+  const ad = x => x.kalip ? x.kalip.kalip_kodu : x.kid;
+  const dusuk = [...ok].sort((a, b) => a.mtbf - b.mtbf).slice(0, 10);
+  const mttr = ok.filter(x => x.mttr).sort((a, b) => b.mttr - a.mttr).slice(0, 10);
+  mtbfYatayBar('mtbf-bar-mtbf', dusuk.map(ad), dusuk.map(x => Math.round(x.mtbf)), '#ef4444', 'baskı');
+  mtbfYatayBar('mtbf-bar-mttr', mttr.map(ad), mttr.map(x => Math.round(x.mttr)), '#f59e0b', 'dk');
+}
+
+function mtbfTrendSecenekleri() {
+  const sel = document.getElementById('mtbf-trend-sec');
+  const eski = sel.value;
+  const adaylar = {};
+  _mtbf.ariza.forEach(a => { adaylar[a.kid] = (adaylar[a.kid] || 0) + 1; });
+  const liste = Object.entries(adaylar).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
+  sel.innerHTML = '<option value="">Tüm kalıplar (aylık)</option>' + liste.map(([kid, n]) => {
+    const kal = tumKaliplar.find(x => String(x.id) === kid);
+    return '<option value="' + kid + '">' + htmlKac(kal ? kal.kalip_kodu + ' · ' + (kal.kalip_adi || '').slice(0, 24) : kid) + ' (' + n + ' arıza)</option>';
+  }).join('');
+  if (eski && liste.some(([kid]) => kid === eski)) sel.value = eski;
+}
+
+function mtbfTrendCiz() {
+  mtbfGrafikYok('mtbf-trend');
+  const cv = document.getElementById('mtbf-trend'); if (!cv) return;
+  const kid = document.getElementById('mtbf-trend-sec').value;
+  const nota = document.getElementById('mtbf-trend-not');
+  let cfg;
+  if (!kid) {
+    // Tüm kalıplar: son 12 ay
+    const ay = g => g.slice(0, 7);
+    const baski = {}, ariza = {};
+    _mtbf.uretim.forEach(u => { baski[ay(u.gun)] = (baski[ay(u.gun)] || 0) + u.adet; });
+    _mtbf.ariza.forEach(a => { if (a.gun) ariza[ay(a.gun)] = (ariza[ay(a.gun)] || 0) + 1; });
+    const bugun = new Date(); const aylar = [];
+    for (let i = 11; i >= 0; i--) { const d = new Date(bugun.getFullYear(), bugun.getMonth() - i, 1); aylar.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    const mt = aylar.map(a => (ariza[a] && baski[a]) ? Math.round(baski[a] / ariza[a]) : null);
+    nota.textContent = 'Çizgi: o ay yapılan toplam baskı ÷ o ayki arıza sayısı (daha yüksek = daha iyi). Çubuk: aylık arıza adedi. Arızası ya da baskı kaydı olmayan ayda MTBF çizilmez.';
+    cfg = {
+      data: { labels: aylar.map(a => a.slice(5) + '/' + a.slice(2, 4)), datasets: [
+        { type: 'line', label: 'MTBF (baskı)', data: mt, borderColor: '#3b82f6', backgroundColor: '#3b82f6', tension: .25, spanGaps: true, yAxisID: 'y' },
+        { type: 'bar', label: 'Arıza adedi', data: aylar.map(a => ariza[a] || 0), backgroundColor: 'rgba(239,68,68,.45)', yAxisID: 'y1' } ] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { labels: { color: '#8b92a8' } } },
+        scales: { x: { ticks: { color: '#8b92a8' }, grid: { display: false } },
+                  y: { position: 'left', beginAtZero: true, ticks: { color: '#8b92a8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'MTBF (baskı)', color: '#8b92a8' } },
+                  y1: { position: 'right', beginAtZero: true, ticks: { color: '#8b92a8', precision: 0 }, grid: { display: false }, title: { display: true, text: 'Arıza', color: '#8b92a8' } } } }
+    };
+  } else {
+    // Seçili kalıp: ardışık arızalar arasındaki baskı
+    const aril = _mtbf.ariza.filter(a => a.kid === kid && a.gun).map(a => a.gun).sort();
+    const ur = _mtbf.uretim.filter(u => u.kid === kid);
+    const bakimlar = _mtbf.bakim.filter(b => b.kid === kid).map(b => b.gun);
+    const etiket = [], deger = [], renk = [];
+    let onceki = '';
+    aril.forEach((g, i) => {
+      const toplam = ur.filter(u => (!onceki || u.gun > onceki) && u.gun <= g).reduce((t, u) => t + u.adet, 0);
+      const bakimVar = onceki && bakimlar.some(b => b > onceki && b <= g);
+      etiket.push((i === 0 ? 'Başlangıç→' : '') + mtbfTarihFmt(g));
+      deger.push(toplam);
+      renk.push(bakimVar ? '#10b981' : '#3b82f6');
+      onceki = g;
+    });
+    const sonra = ur.filter(u => u.gun > onceki).reduce((t, u) => t + u.adet, 0);
+    etiket.push('Son arızadan beri'); deger.push(sonra); renk.push('#f59e0b');
+    nota.textContent = 'Her çubuk: önceki arızadan o arızaya kadar yapılan baskı (uzun çubuk = arızasız dönem uzamış). Yeşil: aralıkta planlı bakım yapılmış. Turuncu: son arızadan bugüne (devam ediyor).';
+    cfg = {
+      data: { labels: etiket, datasets: [{ type: 'bar', data: deger, backgroundColor: renk, borderRadius: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + mtbfSayi(c.raw) + ' baskı' } } },
+        scales: { x: { ticks: { color: '#8b92a8' }, grid: { display: false } },
+                  y: { beginAtZero: true, ticks: { color: '#8b92a8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Baskı', color: '#8b92a8' } } } }
+    };
+  }
+  _mtbfGrafik['mtbf-trend'] = new Chart(cv.getContext('2d'), cfg);
+}
+
+// ----- PDF (denetim) -----
+function mtbfPdfYazdir() {
+  if (!_mtbf.satirlar.length && !_mtbf.ozet) { alert('Önce raporu hesapla.'); return; }
+  const o = _mtbf.ozet;
+  const satirlar = mtbfSirali();
+  const hazirlayan = (typeof aktifOperator !== 'undefined' && aktifOperator && aktifOperator.ad_soyad) || 'Yönetici';
+  const simdi = new Date().toLocaleDateString('tr-TR');
+  const kapsamAd = o.kapsam === 'tum' ? 'Tüm zamanlar' : mtbfTarihFmt(o.bas) + ' – ' + mtbfTarihFmt(o.bit);
+  const img = id => { const c = document.getElementById(id); try { return c ? c.toDataURL('image/png') : ''; } catch (e) { return ''; } };
+  const riskAd = { yuksek: 'Yüksek risk', yakin: 'Yaklaşıyor', normal: 'Normal' };
+  const th = 'border:1px solid #666;padding:3px 5px;background:#e5e5e5;font-size:10px;text-align:left';
+  const td = 'border:1px solid #999;padding:3px 5px;font-size:10px;vertical-align:top';
+  const tablo = '<table style="width:100%;border-collapse:collapse"><thead><tr>' +
+    ['#', 'Kalıp', 'Baskı', 'Arıza', 'MTBF (baskı)', 'MTTR', 'Toplam duruş', 'En sık arıza', 'Son arıza', 'Son arızadan beri baskı', 'Risk', 'Önerilen bakım aralığı'].map(h => '<th style="' + th + '">' + h + '</th>').join('') +
+    '</tr></thead><tbody>' + satirlar.map((x, i) =>
+      '<tr><td style="' + td + '">' + (i + 1) + '</td><td style="' + td + '"><b>' + (x.kalip ? htmlKac(x.kalip.kalip_kodu) : x.kid) + '</b><br>' + (x.kalip ? htmlKac((x.kalip.kalip_adi || '').slice(0, 30)) : '') + '</td>' +
+      '<td style="' + td + '">' + mtbfSayi(x.baski) + '</td><td style="' + td + '">' + x.ariza + '</td><td style="' + td + '"><b>' + mtbfSayi(x.mtbf) + '</b></td>' +
+      '<td style="' + td + '">' + (x.mttr ? sureFmt(Math.round(x.mttr)) : '—') + '</td><td style="' + td + '">' + sureFmt(Math.round(x.sure)) + '</td>' +
+      '<td style="' + td + '">' + htmlKac(x.turler) + '</td><td style="' + td + '">' + mtbfTarihFmt(x.sonAriza) + '</td>' +
+      '<td style="' + td + '">' + (x.mtbfTum ? mtbfSayi(x.sonraki) : '—') + '</td><td style="' + td + '">' + (riskAd[x.risk] || '—') + '</td>' +
+      '<td style="' + td + '">' + (x.oneri ? mtbfSayi(x.oneri) : '—') + '</td></tr>').join('') + '</tbody></table>';
+  let kap = document.getElementById('mtbf-rapor-baski');
+  if (!kap) { kap = document.createElement('div'); kap.id = 'mtbf-rapor-baski'; document.body.appendChild(kap); }
+  kap.innerHTML = '<div style="font-family:Arial,Helvetica,sans-serif;color:#000">' +
+    '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px">' +
+      '<div><div style="font-size:18px;font-weight:700">Kalıp Güvenilirlik Raporu (MTBF / MTTR)</div><div style="font-size:11px">Kalıphane · Kalıp Bakım ve Onarım</div></div>' +
+      '<div style="font-size:11px;text-align:right">Rapor tarihi: ' + simdi + '<br>Kapsam: ' + kapsamAd + '<br>Hazırlayan: ' + htmlKac(hazirlayan) + '</div></div>' +
+    '<div style="font-size:11px;margin-bottom:8px"><b>Genel MTBF:</b> ' + mtbfSayi(o.genelMtbf) + ' baskı/arıza &nbsp;·&nbsp; <b>Genel MTTR:</b> ' + (o.genelMttr ? sureFmt(Math.round(o.genelMttr)) : '—') +
+      ' &nbsp;·&nbsp; <b>Hesaplanan kalıp:</b> ' + o.hesaplanan + ' &nbsp;·&nbsp; <b>Yetersiz veri:</b> ' + o.yetersiz + ' &nbsp;·&nbsp; <b>Yüksek risk:</b> ' + o.yuksek + ' &nbsp;·&nbsp; <b>Yaklaşıyor:</b> ' + o.yakin + '</div>' +
+    '<div style="display:flex;gap:10px;margin-bottom:8px"><div style="flex:1"><div style="font-size:11px;font-weight:700">MTBF en düşük 10 kalıp (baskı)</div><img src="' + img('mtbf-bar-mtbf') + '" style="width:100%;max-height:200px;object-fit:contain"></div>' +
+      '<div style="flex:1"><div style="font-size:11px;font-weight:700">MTTR en yüksek 10 kalıp (dk)</div><img src="' + img('mtbf-bar-mttr') + '" style="width:100%;max-height:200px;object-fit:contain"></div></div>' +
+    '<div style="font-size:11px;font-weight:700;margin-bottom:3px">Kalıp Bazlı Sonuçlar</div>' + tablo +
+    '<div style="font-weight:700;font-size:12px;margin:12px 0 3px">Hesaplama Yöntemi</div>' +
+    '<ul style="font-size:10.5px;line-height:1.45;margin:0;padding-left:16px">' +
+      '<li><b>MTBF (baskı):</b> kapsamdaki toplam baskı adedi ÷ arıza (iş emri türü "Arıza") sayısı. Kalıbın preste çalışma saati kaydı olmadığından ölçü baskı adedi olarak alınmıştır.</li>' +
+      '<li><b>MTTR:</b> kapanmış arıza iş emirlerinin ortalama net süresi (vardiya takvimine göre hesaplanmış).</li>' +
+      '<li><b>Yeterli veri koşulu:</b> kapsamda en az ' + o.minAriza + ' arıza ve baskı kaydı olan kalıplar hesaplanır; diğerleri "yetersiz veri" olarak ayrılır.</li>' +
+      '<li><b>Risk:</b> son arızadan beri yapılan baskı, kalıbın tüm zamanlardaki MTBF değerinin %80\'ine ulaştıysa "Yaklaşıyor", %100\'ünü geçtiyse "Yüksek risk".</li>' +
+      '<li><b>Önerilen bakım aralığı:</b> tüm zamanlar MTBF değerinin %80\'i (1000 baskıya aşağı yuvarlanmış). Planlı bakım aralığı bu değerle karşılaştırılarak gözden geçirilir.</li>' +
+      '<li>Veri kaynağı: iş emirleri ve günlük üretim kayıtları. Günlük üretimde baskı girişi olmayan kalıplar için MTBF hesaplanamaz.</li></ul>' +
+    '<div style="display:flex;gap:40px;margin-top:28px;font-size:11px"><div style="flex:1;border-top:1px solid #000;padding-top:4px">Hazırlayan</div><div style="flex:1;border-top:1px solid #000;padding-top:4px">Onay</div></div></div>';
+  document.body.classList.add('mtbf-baski');
+  const temizle = () => { document.body.classList.remove('mtbf-baski'); window.removeEventListener('afterprint', temizle); };
+  window.addEventListener('afterprint', temizle);
+  setTimeout(() => window.print(), 100);
+}
+
+// Rapor hesaplanınca MTBF bölümünü de güncelle (veriyi yeniden çek)
+(function () {
+  const orj = raporHesapla;
+  raporHesapla = async function () {
+    const sonuc = await orj.apply(this, arguments);
+    mtbfRaporuCiz(true).catch(e => console.error(e));
+    return sonuc;
+  };
+})();
 
 </script>
 </body>
